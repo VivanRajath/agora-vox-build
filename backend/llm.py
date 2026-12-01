@@ -30,7 +30,11 @@ class LLMError(RuntimeError):
 
 
 class LLMTruncated(LLMError):
-    """The model hit max_tokens. Editors escalate instead of giving up."""
+    """The model hit max_tokens. Editors escalate instead of giving up; partial is what it wrote before the cut."""
+
+    def __init__(self, message: str, partial: str = ""):
+        super().__init__(message)
+        self.partial = partial
 
 
 # A user's own keys/models (users.ai_settings), set per edit task.
@@ -114,12 +118,14 @@ async def complete(system: str, user: str, tier: str, max_tokens: int = 16000, j
 
 async def chat(
     system: str, messages: list[dict], tier: str, tools: list[dict] | None = None,
-    max_tokens: int = 16000, json_mode: bool = False,
+    max_tokens: int = 16000, json_mode: bool = False, model: str | None = None,
 ) -> Reply:
     """One model turn over an OpenAI-style message list (user / assistant with tool_calls / tool).
 
-    tools are neutral specs: {name, description, parameters (JSON schema)}."""
-    provider, creds, model, chosen = _target(tier)
+    tools are neutral specs: {name, description, parameters (JSON schema)}. model overrides the tier's
+    model on the same provider (the harness switches away from a model that keeps fumbling)."""
+    provider, creds, tier_model, chosen = _target(tier)
+    model = model or tier_model
     if not creds:
         raise LLMError("No AI key is set up. Add one in Settings")
     if provider == "anthropic":
@@ -127,6 +133,8 @@ async def chat(
     if provider in OPENAI_COMPATIBLE:
         # Model spillover only when the model wasn't picked by the user.
         fallbacks = [] if chosen else config.RATE_LIMIT_FALLBACKS.get(provider, [])
+        if provider == "groq" and config.KEY_POOL:
+            return await _complete_pooled(creds, provider, fallbacks, system, messages, tools, model, tier, max_tokens, json_mode)
         return await _complete_openai(creds, provider, fallbacks, system, messages, tools, model, tier, max_tokens, json_mode)
     raise LLMError(f"Unknown AI provider {provider!r}")
 
@@ -211,7 +219,7 @@ async def _anthropic_once(api: anthropic.AsyncAnthropic, system: str, messages: 
     text = "".join(block.text for block in response.content if block.type == "text")
     calls = [ToolCall(b.id, b.name, dict(b.input or {})) for b in response.content if b.type == "tool_use"]
     if response.stop_reason == "max_tokens":
-        raise LLMTruncated("The model ran out of room before finishing")
+        raise LLMTruncated("The model ran out of room before finishing", text)
     return Reply(text, calls)
 
 
@@ -298,16 +306,106 @@ async def _complete_openai(
                 raise LLMError("This page is too large for the model's per-minute token limit. Try again in a minute or use a bigger model") from e
             # Groq rejects a reply whose tool call isn't valid JSON ("Failed to parse tool call arguments",
             # "failed_generation"); that's the model fumbling, so the next model gets a go.
-            if e.status_code == 400 and not last and ("tool call" in str(e).lower() or "failed_generation" in str(e).lower()):
+            # gpt-oss also tries its built-in tools when none were offered ("Tool choice is none, but model called a tool").
+            if e.status_code == 400 and not last and any(m in str(e).lower() for m in ("tool call", "called a tool", "failed_generation")):
                 log.info("%s fumbled a tool call, trying the next model", candidate)
                 continue
             raise LLMError(f"Model API error ({e.status_code}): {e.message}") from e
         except openai.APIConnectionError as e:
             raise LLMError("Could not reach the model API") from e
 
+    return _reply_from(response)
+
+
+# ---------------------------------------------------------------------------
+# Key pool: each request on the (key x model) lane with the most room this minute (keypool.py)
+# ---------------------------------------------------------------------------
+
+FUMBLE_MARKS = ("tool call", "called a tool", "failed_generation")
+# Tiers that write code: kept off the weakest fallback models.
+BUILD_TIERS = {"architect", "threejs", "snr", "critic", "doctor"}
+
+
+async def _complete_pooled(
+    creds: list[dict], provider: str, fallbacks: list[str], system: str, messages: list[dict], tools: list[dict] | None,
+    model: str, tier: str, max_tokens: int, json_mode: bool = False,
+) -> Reply:
+    from . import keypool
+    pool = keypool.POOL
+    models = [model] + [m for m in fallbacks if m != model]
+    if tier in BUILD_TIERS and len(models) > 1:
+        # Building needs the stronger models: in the live runs gpt-oss-20b needed two or three tries per section.
+        models = [m for m in models if m == model or m not in config.WEAK_MODELS] or models
+    lanes = pool.lanes_for(provider, creds, models)
+    sent = _openai_messages(system, messages)
+    prompt = keypool.estimate(sum(len(str(m.get("content") or "")) for m in sent) + (len(json.dumps(tools)) if tools else 0), 0)
+    extra = {"tools": [{"type": "function", "function": t} for t in tools]} if tools else {}
+    avoid: set[int] = set()
+    fumbles = limited = failures = 0
+    while True:
+        biggest = max(l.tpm for l in lanes)
+        if prompt + 300 > biggest:
+            raise LLMError("This request is too large for the model's per-minute token limit. Use a bigger model or a paid tier")
+        reply_budget = min(max_tokens, _token_caps.get(model, max_tokens), biggest - prompt - 100)
+        lane, rid = await pool.acquire(lanes, prompt + reply_budget, avoid if len(avoid) < len(lanes) else None)
+        budget = max(256, min(reply_budget, _token_caps.get(lane.model, max_tokens), lane.tpm - prompt - 100))
+        api = client(provider, lane.api_key, lane.base_url).with_options(max_retries=0)
+        try:
+            raw = await api.chat.completions.with_raw_response.create(
+                model=lane.model, messages=sent, **extra, **_openai_params(provider, lane.model, tier, budget, json_mode),
+            )
+            response = raw.parse()
+            usage = getattr(response, "usage", None)
+            tokens = getattr(usage, "total_tokens", None)
+            pool.settle(lane, rid, tokens, raw.headers)
+            last_call.set({"lane": lane.label, "model": lane.model, "tokens": tokens or 0})
+            return _reply_from(response)
+        except openai.RateLimitError as e:
+            pool.cool(lane, rid, getattr(e.response, "headers", None))
+            if "per day" in str(e).lower() or "rpd" in str(e).lower() or "tpd" in str(e).lower():
+                lane.requests_left = 0
+            limited += 1
+            log.info("%s rate limited, %d other lanes", lane.label, len(lanes) - 1)
+            if limited > 4 * len(lanes):
+                raise LLMError(_limit_message(e)) from e
+        except openai.BadRequestError as e:
+            pool.settle(lane, rid, 0)
+            text = str(e).lower()
+            cap = re.search(r"max_completion_tokens.*?less than or equal to `?(\d+)", str(e))
+            if cap and int(cap.group(1)) < budget:
+                _token_caps[lane.model] = int(cap.group(1))
+                continue
+            if any(m in text for m in FUMBLE_MARKS):
+                # gpt-oss on Groq reaching for built-in tools: try another lane, preferring another model.
+                fumbles += 1
+                avoid.update(id(l) for l in lanes if l.model == lane.model)
+                log.info("%s fumbled a tool call, trying another lane", lane.label)
+                if fumbles > 6:
+                    raise LLMError(f"Model API error ({e.status_code}): {e.message}") from e
+                continue
+            raise LLMError(f"Model API error ({e.status_code}): {e.message}") from e
+        except openai.APIStatusError as e:
+            pool.settle(lane, rid, 0)
+            failures += 1
+            if e.status_code in (413, 500, 502, 503) and failures <= len(lanes):
+                avoid.add(id(lane))
+                continue
+            if e.status_code == 413:
+                raise LLMError("This request is too large for the model's per-minute token limit. Try again in a minute or use a bigger model") from e
+            raise LLMError(f"Model API error ({e.status_code}): {e.message}") from e
+        except openai.APIConnectionError as e:
+            pool.settle(lane, rid, 0)
+            raise LLMError("Could not reach the model API") from e
+
+
+# The lane and tokens of this task's latest call (each asyncio task sees its own), for the activity log.
+last_call: ContextVar[dict | None] = ContextVar("last_call", default=None)
+
+
+def _reply_from(response) -> Reply:
     choice = response.choices[0]
     if choice.finish_reason == "length":
-        raise LLMTruncated("The model ran out of room before finishing")
+        raise LLMTruncated("The model ran out of room before finishing", choice.message.content or "")
     calls = []
     for call in choice.message.tool_calls or []:
         try:

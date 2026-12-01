@@ -87,6 +87,7 @@ def _claim(request: Request, meta: dict) -> None:
 async def get_config():
     return {
         "voice_enabled": config.voice_enabled(),
+        "site_3d": config.SITE_3D,
         "llm_provider": config.LLM_PROVIDER,
         "auth": auth.enabled(),
         "default_models": config.DEFAULT_MODELS,
@@ -191,6 +192,16 @@ async def set_mode(project_id: str, request: Request):
     if result["status"] != "done":
         raise HTTPException(400, result["message"])
     return store.load_meta(project_id)
+
+
+@app.post("/api/projects/{project_id}/three")
+async def set_three(project_id: str, request: Request):
+    """The 3D switch: whether this project's new site gets a three.js scene (the request's own words still win)."""
+    _require_project(project_id)
+    on = (await request.json()).get("on")
+    if not isinstance(on, bool):
+        raise HTTPException(400, "on must be true or false")
+    return store.update(project_id, three=on)
 
 
 @app.get("/api/projects/{project_id}/events")

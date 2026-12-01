@@ -8,7 +8,7 @@ const DEVICES = {
   mobile: { width: "390px", label: "Mobile", Icon: PhoneIcon },
 };
 
-export default function Preview({ projectId, version, latest, reloadKey, busy, tierLabel, picking, selection, onSelect, onStop }) {
+export default function Preview({ projectId, version, latest, reloadKey, busy, tierLabel, picking, selection, onSelect, onStop, scrollCommand }) {
   const frameRef = useRef(null);
   const scrollY = useRef(0);
   const [device, setDevice] = useState("desktop");
@@ -36,6 +36,10 @@ export default function Preview({ projectId, version, latest, reloadKey, busy, t
   useEffect(() => {
     post({ type: "highlight", path: selection?.path || null });
   }, [selection]);
+  // Vox's scroll_to: "scroll to the menu", "next section", "top".
+  useEffect(() => {
+    if (scrollCommand) post({ type: "scroll-section", vox_id: scrollCommand.vox_id, id: scrollCommand.id, direction: scrollCommand.direction });
+  }, [scrollCommand]);
 
   useEffect(() => {
     if (reloadKey === 0) return;

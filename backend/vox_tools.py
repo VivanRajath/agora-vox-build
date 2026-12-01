@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Awaitable, Callable
 
 from . import auth, events, github, jobs, local_site, publish, steering, store, users
-from .editor import engine
+from .editor import blog, engine, scroll
 
 log = logging.getLogger("vox-build.tools")
 
@@ -57,8 +57,8 @@ DEFAULT_MODE = "business"
 
 # Tools the model shouldn't see in a given situation, so it can't take the other mode's path.
 _HIDDEN = {
-    ("blank", "oneshot"): {"plan_site", "build_site", "submit_brief", "revise_plan", "edit_site", "change_image", "undo_change", "publish_site", "publication_status"},
-    ("blank", "business"): {"plan_site", "create_site", "edit_site", "change_image", "undo_change", "publish_site", "publication_status"},
+    ("blank", "oneshot"): {"plan_site", "build_site", "submit_brief", "revise_plan", "edit_site", "change_image", "undo_change", "publish_site", "publication_status", "scroll_to", "write_blog", "optimize_seo"},
+    ("blank", "business"): {"plan_site", "create_site", "edit_site", "change_image", "undo_change", "publish_site", "publication_status", "scroll_to", "write_blog", "optimize_seo"},
     ("built", "oneshot"): {"create_site", "submit_brief", "revise_plan", "set_mode"},
     ("built", "business"): {"create_site", "submit_brief", "revise_plan", "set_mode"},
 }
@@ -322,6 +322,50 @@ async def change_image(project_id: str, args: dict) -> dict:
     return await jobs.answer_voice(project_id, engine.change_image(project_id, target, str(args.get("new_subject") or "").strip(), request))
 
 
+# ---------------------------------------------------------------------------
+# Search: keyword-agent, seo-agent (SEO, AEO, GEO) and blog-writer
+# ---------------------------------------------------------------------------
+
+BLOG_LINK = (
+    'Add a "Blog" link to the header navigation and to the footer that opens the blog. Use a plain relative link, '
+    'exactly href="blog/" (no leading slash, no #, no target). Keep everything else the same.'
+)
+
+
+async def _blog_job(project_id: str, topic: str) -> dict:
+    result = await blog.write(project_id, topic)
+    if result["ok"] and not blog.has_blog_link(store.read_files(project_id)):
+        await engine.edit(project_id, BLOG_LINK)  # the first post: link the blog from the site
+    return result
+
+
+@tool(
+    "write_blog",
+    "Write a search-optimised blog post for the website and publish it on the site's blog (/blog/). Use it for "
+    "'write a blog', 'add a blog post about...', 'write an article'. With no topic, the keyword agent's next topic is used.",
+    {"topic": {"type": "string", "description": "The post's topic or title in English, from the user's words. Empty to pick one."}},
+    filler="I'll write that post. It takes about half a minute.",
+)
+async def write_blog(project_id: str, args: dict) -> dict:
+    if store.load_meta(project_id)["current"] == 0:
+        return {"status": "failed", "message": "There's no site yet. Let's build it first, then I can write blog posts."}
+    return await jobs.answer_voice(project_id, _blog_job(project_id, str(args.get("topic") or "").strip()))
+
+
+@tool(
+    "optimize_seo",
+    "Optimise the existing website for search: Google (SEO), answer engines and voice assistants (AEO, a FAQ with direct "
+    "answers) and AI search like ChatGPT and Perplexity (GEO). Runs the keyword agent and the SEO agent, then updates the "
+    "page title, meta tags, schema markup, robots.txt, sitemap and llms.txt. Use it for 'improve my SEO', 'help me rank', "
+    "'show up on Google / in ChatGPT'.",
+    filler="Let me get the keyword and SEO agents on it.",
+)
+async def optimize_seo(project_id: str, args: dict) -> dict:
+    if store.load_meta(project_id)["current"] == 0:
+        return {"status": "failed", "message": "There's no site yet. New sites get search optimisation as they're built."}
+    return await jobs.answer_voice(project_id, engine.optimize_seo(project_id))
+
+
 @tool(
     "steer",
     "ONLY for a standing instruction that should hold for the rest of the session: 'from now on...', 'always...', "
@@ -379,6 +423,28 @@ async def undo_change(project_id: str, args: dict) -> dict:
 @tool("describe_site", "Describe what is on the website now: name, sections in order, the selected element.", filler="Let me look.")
 async def describe_site(project_id: str, args: dict) -> dict:
     return {"status": "done", "message": engine.describe(project_id)}
+
+
+@tool(
+    "scroll_to",
+    "Scroll the website preview to a section, so the user can see it. Use it for 'go to', 'scroll to', 'show me', 'take me to' a part of the page, and for 'next section', 'scroll down', 'go back up', 'top', 'bottom'.",
+    {"section": {"type": "string", "description": "The section in the user's words, in English: 'menu', 'contact', 'reviews', 'the bread part'; or next, previous, top, bottom"}},
+    ["section"],
+    filler="",
+)
+async def scroll_to(project_id: str, args: dict) -> dict:
+    target = (args.get("section") or "").strip()
+    direction = scroll.move(target)
+    if direction:
+        events.publish(project_id, {"type": "scroll_section", "direction": direction})
+        return {"status": "done", "message": {"top": "Back at the top.", "bottom": "At the bottom of the page.", "next": "Here's the next section.", "previous": "Here's the section above."}[direction]}
+    found = scroll.sections(store.read_files(project_id))
+    sec = scroll.match(target, found)
+    if not sec:
+        names = ", ".join(scroll._split(s["name"]) for s in found) or "none yet"
+        return {"status": "failed", "message": f"I couldn't find a section like '{target}'. The sections are: {names}. Ask which one they mean."}
+    events.publish(project_id, {"type": "scroll_section", "vox_id": sec["name"], "id": sec["id"]})
+    return {"status": "done", "message": f"Showing the {scroll._split(sec['name'])} section."}
 
 
 STAGE_SPEECH = {
@@ -542,6 +608,14 @@ def typed_tool(project_id: str, text: str) -> tuple[str, dict]:
     if meta["current"] > 0 and swap:
         target = re.sub(r"^(change|replace|swap|use)\s+|\s*\b(to|with|for)\b.*$", "", words) or "this"
         return "change_image", {"target": target, "new_subject": (swap.group("subject") or "").strip(), "request": text}
+    post = re.match(r"(?:please\s+)?(?:write|add|create|make)\s+(?:a\s+|an\s+|another\s+|one\s+more\s+)?(?:new\s+)?(?:blog(?:\s+post)?|article|post)\b(?:\s+(?:about|on|for|called|titled)\s+(?P<topic>.+))?$", words)
+    if meta["current"] > 0 and post:
+        return "write_blog", {"topic": (post.group("topic") or "").strip()}
+    if meta["current"] > 0 and re.search(r"\b(seo|aeo|geo|search engine|rank(ing)? (on|in|higher)|show up (on|in) (google|chatgpt|ai))\b", words):
+        return "optimize_seo", {}
+    go = re.match(r"(?:please\s+)?(?:scroll(?:\s+(?:down|up|back))?|go(?:\s+back)?|jump|take me)\s+to\s+(?P<target>.+)$", words)
+    if meta["current"] > 0 and (go or words in {"scroll down", "scroll up", "next section", "previous section", "go back up"}):
+        return "scroll_to", {"section": go.group("target") if go else words}
     if meta["current"] == 0:
         # Typing is already "one request", so one-shot builds it; business plans it for approval.
         if mode(meta) == "oneshot":

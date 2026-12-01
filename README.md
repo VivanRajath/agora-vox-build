@@ -4,11 +4,21 @@
 
 [![Pitch deck](https://img.shields.io/badge/Pitch_deck-Open-C2331F?style=for-the-badge)](https://vivanrajath.github.io/buildathon-deck/)
 [![Demo video](https://img.shields.io/badge/Demo_video-Watch_on_Loom-15171C?style=for-the-badge)](https://www.loom.com/share/fc5195a409e84af18a43ca9baddb31f4)
-[![Agora Voice AI Hackathon](https://img.shields.io/badge/Agora-Voice_AI_Hackathon_2026-099DFD?style=for-the-badge)](https://www.agora.io/en/conversational-ai/)
+[![India Runs on Voice](https://img.shields.io/badge/India_Runs_on_Voice-Scaler_%C3%97_Wispr_Flow-6E3BFF?style=for-the-badge)](https://hackos.scaler.com/wispr)
 
 Tell Vox about your business out loud. It plans a site and reads the plan back to you. Once you approve it, a team of AI agents builds a real React project while you watch. Keep talking to refine it: *"make the header dark green"*, *"add a section for birthday cakes"*, or click any element and say *"make **this** bigger"*. Say *"put it online"*, give the go-ahead, and Vox publishes it to GitHub Pages and reads you the live address. A QR code appears for your shop counter.
 
-Vox runs on the **[Agora Conversational AI Engine](https://www.agora.io/en/conversational-ai/)** over **Agora RTC**, and speaks with **[Murf Falcon](https://murf.ai/api)** TTS. Built for the Build with Agora Bengaluru 2026 Voice AI Hackathon, track **AI Agents That Get Things Done**.
+Built for **[India Runs on Voice](https://hackos.scaler.com/wispr)**, a Scaler × Wispr Flow hackathon, track **Small business**. Vox runs on the **[Agora Conversational AI Engine](https://www.agora.io/en/conversational-ai/)** over **Agora RTC**, and speaks with **[Murf Falcon](https://murf.ai/api)** TTS.
+
+## Why it's built for India
+
+Most of India's small businesses (the chai stall, the tailor, the tiffin service, the neighbourhood bakery) have no website, because making one means forms, templates and English menus. Vox Build replaces all of that with a conversation:
+
+- **Just talk, in your language.** Vox listens for English, Kannada and Hindi at once and answers in the language you spoke; "ಹೌದು" or "हाँ" is as good as "yes".
+- **No forms, no templates.** Vox interviews the owner like a friendly web designer (what you sell, who comes in, what they should do on the site), plans the site, reads the plan back, and builds it on a yes.
+- **A real, modern site in about a minute.** A team of agents (researcher, typographer, copywriter, keyword and SEO agents, a 3D developer, a design critic, a build doctor) builds a React site with a three.js hero, scroll motion and real photos, in parallel parts.
+- **Found by customers.** Every site ships with SEO, answer-engine and AI-search optimisation (meta tags, schema.org, FAQ answers, `llms.txt`), and Vox can write blog posts on request.
+- **Online on a "yes".** Vox publishes to GitHub Pages or this server and reads out the address; a QR code appears for the shop counter.
 
 ## The demo flow (Initiate → Plan → Execute → Adapt → Confirm)
 
@@ -16,7 +26,7 @@ Vox runs on the **[Agora Conversational AI Engine](https://www.agora.io/en/conve
 |---|---|---|
 | **Initiate** | "Build a website for my bakery, Sweet Crumbs, in Indiranagar. We do cakes and coffee." | Vox calls `plan_site`. The researcher writes a design brief. |
 | **Plan** | (Vox reads the plan: style, sections, colours) "Shall I build it, or change anything?" | The plan card in the activity log shows the palette and a **Build it** button. |
-| **Execute** | "Add a section for custom birthday cakes, then go ahead." | `build_site`: Font Knight, the copywriter and the photo search run in parallel, then the architect writes the React project, the design critic reviews it, and esbuild + Tailwind compile it. Every step shows live in the activity log. |
+| **Execute** | "Add a section for custom birthday cakes, then go ahead." | `build_site`: Font Knight, the photo search and the keyword agent run in parallel (the copywriter and SEO agent then work from the keywords), then the architect writes the React project, the design critic reviews it, and esbuild + Tailwind compile it. Every step shows live in the activity log. |
 | **Adapt** | Click the hero image: "make this bigger" | `edit_site`: a junior developer patches only `Hero.jsx`. If a patch doesn't compile, the build error is logged and the change moves up to the senior developer, then the architect. |
 | **Approve** | "Put it online." | `publish_site` returns what will happen ("a public repo called sweet-crumbs…"), and Vox asks. Only a clear "yes" publishes; the server enforces it. If the name is taken, Vox offers two free alternatives. |
 | **Confirm and follow up** | "Yes." | The source goes to `main` and the built site to `gh-pages`, Pages is enabled, and the backend waits for the URL to answer. Vox says "it's live at ana dot github dot io slash sweet crumbs", and the UI shows the link and a QR code. Later edits prompt "Republish the changes?" |
@@ -30,12 +40,17 @@ Vox is the only agent you talk to. Every other agent has one job, and its person
 | **Vox** | The voice agent. Plans with you, calls the tools, asks before anything irreversible, reports results. |
 | **Researcher** | Writes the design brief (audience, tone, art direction, palette, sections) and finds real photos. |
 | **Font Knight** | Picks a real Google Fonts pairing and Lucide icons, searched from the live catalogues. |
-| **Copywriter** | Writes headlines, calls to action and section copy in the brief's tone. |
-| **Architect** | Writes the whole React project from the plan, and handles redesigns. |
+| **Keyword Agent** | Finds the searches customers really make (primary, local, long-tail, questions) and blog topics. |
+| **Copywriter** | Writes headlines, calls to action and section copy in the brief's tone, with the keywords worked in. |
+| **SEO Agent** | SEO (title, meta tags, schema.org), AEO (a FAQ with direct answers for answer engines) and GEO (facts, `llms.txt` and open doors for AI crawlers). |
+| **Blog Writer** | Writes search-optimised blog posts on request, published as static pages under `/blog/`. |
+| **Architect** | Builds the whole React project from the plan in the coding harness (write, build, fix, review), and handles redesigns. |
+| **3D Developer** | Builds 3D websites from a tested kit of eight three.js scenes (galaxy, glass shapes, gradient blob, globe, waves, steam, metal rings, floating shapes) with pointer parallax and scroll motion, plus parallax, reveal and tilt motion across the page. |
 | **Design Critic** | Reviews every new site against the design principles and patches the worst issues. |
 | **Intent Router** | Sorts each spoken edit into small, bigger or full. |
 | **Junior Dev** | A fast model for small tweaks, as multi-file patches. |
-| **Senior Dev** | A stronger model for new sections, and for fixing build errors. |
+| **Build Doctor** | Fixes known build errors (missing lucide brand icons, CSS in a component, wrong import paths, missing exports, crashes on missing lists) inside every build, and is called in when an error keeps coming back. |
+| **Senior Dev** | A stronger model for new sections and build fixes, working in the coding harness. |
 
 See [AGENTS.md](AGENTS.md) for the hierarchy and [ARCHITECTURE.md](ARCHITECTURE.md) for the details.
 
@@ -182,6 +197,12 @@ photos of people"), plus three switches: ask before building, offer suggestions,
 | `PEXELS_API_KEY` | Optional. Better stock photos; without either key photos come from Wikimedia Commons |
 | `MODEL_JNR` / `MODEL_SNR` / `MODEL_ARCHITECT` | Optional per-tier model overrides |
 | `DESIGN_CRITIC` | `0` skips the design critic's review pass |
+| `KEY_POOL` / `POOL_TPM` | `1` (default): every Groq key x model is a lane with its own per-minute budget (learned from Groq's headers, 8,000 on the free tier), and each request goes to the lane with the most room. Add keys as `GROQ_API_KEY_1`, `_2`... (one per organisation) |
+| `SPLIT_BUILD` | `1` (default): new sites are built in parallel parts: a planner writes the theme, content and a spec per section, each section is one small call on its own lane, and code assembles `App.jsx`; the coding agent only fixes what's left |
+| `SITE_3D` | `always` (default): every new site gets a three.js hero scene by the 3D developer, unless the request asks for a flat / no-3D site or the project's **3D website** switch is off. `auto`: only when the request asks for 3D. `never`: no 3D |
+| `HARNESS` | `1` (default): the senior dev, architect and 3D developer work in the coding harness (read, write, build, fix, repeat). `0`: one call each |
+| `HARNESS_STEPS_ARCHITECT` / `HARNESS_STEPS_SNR` / `HARNESS_STEPS_THREEJS` | Step limits (30 / 14 / 32) |
+| `HARNESS_SECONDS` | Time limit per harness job (480; doubled on Groq, whose free tier allows about one step a minute) |
 | `SESSION_SECRET` | Signs the login cookie and encrypts stored GitHub tokens and user API keys. Auto-generated into `data/.session_secret` if unset |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub sign-in, push and publishing (scope `repo`) |
@@ -238,4 +259,4 @@ docs/agora-migration.md   verified Agora / Murf request shapes
 
 ---
 
-Built by Vivan Rajath for the Build with Agora Bengaluru 2026 Voice AI Hackathon (track: AI Agents That Get Things Done). The pitch deck and demo video above show the first version of Vox Build (single-page HTML sites, a different voice stack).
+Built by Vivan Rajath for [India Runs on Voice](https://hackos.scaler.com/wispr) (Scaler × Wispr Flow, 2026), track: Small business. Vox Build started at the Build with Agora Bengaluru 2026 Voice AI Hackathon; the pitch deck and demo video above show that first version (single-page HTML sites, a different voice stack).

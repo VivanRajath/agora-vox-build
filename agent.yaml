@@ -29,6 +29,18 @@ sub_agents:
     path: agents/vox
     description: >
       The voice agent the user talks to; calls the tools above.
+  - name: keyword-agent
+    path: agents/keyword-agent
+    description: Search terms, customer questions and blog topics for each site.
+  - name: seo-agent
+    path: agents/seo-agent
+    description: SEO, AEO and GEO (meta tags, schema, FAQ answers, llms.txt).
+  - name: blog-writer
+    path: agents/blog-writer
+    description: Search-optimised blog posts published under /blog/.
+  - name: build-doctor
+    path: agents/build-doctor
+    description: Cures known build errors inside every build; consulted when an error keeps coming back.
   - name: code-editor
     path: agents/code-editor
     description: >

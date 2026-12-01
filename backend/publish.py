@@ -16,7 +16,7 @@ import time
 import httpx
 
 from . import events, github, store
-from .editor import engine
+from .editor import engine, seo
 
 log = logging.getLogger("vox-build.publish")
 
@@ -80,6 +80,8 @@ async def run(project_id: str, token: str, owner: str, repo: str) -> dict:
         built = await engine.ensure_preview(project_id, n)
         if built is None:
             raise github.GitHubError("the site couldn't be built for publishing")
+        # The canonical URL, sitemap and llms.txt need the address it's about to have.
+        seo.finalize(project_id, built, f"https://{owner.lower()}.github.io/{repo}/")
         source = store.export_files(project_id)
         await _retry(lambda: github.push(
             token, full, source, message=f"Vox Build v{n}: {version.get('summary') or 'Update site'}",

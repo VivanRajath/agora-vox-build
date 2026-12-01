@@ -17,7 +17,7 @@ const MODES = [
 // Relative bar heights; the live volume scales them.
 const BARS = [0.45, 0.8, 1, 0.65, 0.35];
 
-export default function VoicePanel({ voice, heard, thinking, mode, onModeChange, config, aiReady, onOpenSettings, picking, onTogglePick, selection, onClearSelection, isBlank }) {
+export default function VoicePanel({ voice, heard, thinking, mode, onModeChange, threeOn, threeAvailable, onThreeChange, config, aiReady, onOpenSettings, picking, onTogglePick, selection, onClearSelection, isBlank }) {
   const live = voice.state === "live";
   const connecting = voice.state === "connecting";
   const voiceReady = config?.voice_enabled;
@@ -34,6 +34,15 @@ export default function VoicePanel({ voice, heard, thinking, mode, onModeChange,
             </button>
           ))}
         </div>
+      )}
+      {isBlank && threeAvailable && (
+        <label className="three-switch">
+          <input type="checkbox" checked={!!threeOn} onChange={(e) => onThreeChange(e.target.checked)} />
+          <span>
+            <strong>3D website</strong>
+            <span>{threeOn ? "A three.js scene in the hero, built by the 3D developer" : "A flat site, no 3D scene"}</span>
+          </span>
+        </label>
       )}
       {(live || connecting) && <VoiceOrb voice={voice} heard={heard} thinking={thinking} />}
       <button

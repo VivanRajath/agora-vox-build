@@ -133,6 +133,43 @@
   window.addEventListener("resize", layoutSoon);
   window.addEventListener("scroll", layoutSoon, { passive: true });
 
+  // "Scroll to the menu" / "next section" / "top", sent by the host when Vox calls scroll_to.
+  function pageSections() {
+    var all = document.querySelectorAll("section,header,footer,[data-section]");
+    return Array.prototype.filter.call(all, function (el) {
+      var r = el.getBoundingClientRect();
+      return r.height > 40 && !(el.parentElement && el.parentElement.closest("section,[data-section]"));
+    });
+  }
+  function scrollToSection(d) {
+    var smooth = { behavior: "smooth", block: "start" };
+    if (d.direction === "top") return window.scrollTo({ top: 0, behavior: "smooth" });
+    if (d.direction === "bottom") return window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+    var list = pageSections();
+    if (d.direction === "next" || d.direction === "previous") {
+      var current = 0;
+      list.forEach(function (el, i) { if (el.getBoundingClientRect().top <= 80) current = i; });
+      var to = list[d.direction === "next" ? Math.min(current + 1, list.length - 1) : Math.max(current - 1, 0)];
+      if (to) to.scrollIntoView(smooth);
+      return;
+    }
+    var el = null;
+    try {
+      el = (d.vox_id && document.querySelector('[data-vox-id="' + d.vox_id + '"]')) || (d.id && document.getElementById(d.id));
+    } catch (_) { el = null; }
+    if (el) {
+      el.scrollIntoView(smooth);
+      // A brief glow so the user sees which section Vox means.
+      var r = el.getBoundingClientRect();
+      var glow = document.createElement("div");
+      glow.style.cssText = "position:absolute;pointer-events:none;z-index:2147483646;border:3px solid #f28c28;border-radius:10px;" +
+        "left:" + (r.left + window.scrollX + 4) + "px;top:" + (r.top + window.scrollY + 4) + "px;width:" + (r.width - 8) + "px;height:" + (r.height - 8) + "px;transition:opacity .8s";
+      document.body.appendChild(glow);
+      setTimeout(function () { glow.style.opacity = "0"; }, 1400);
+      setTimeout(function () { glow.remove(); }, 2400);
+    }
+  }
+
   window.addEventListener("message", function (e) {
     var d = e.data || {};
     if (d.source !== "vox-build-host") return;
@@ -140,6 +177,8 @@
       var y = +d.y || 0;
       if (document.readyState === "complete") window.scrollTo(0, y);
       else window.addEventListener("load", function () { window.scrollTo(0, y); });
+    } else if (d.type === "scroll-section") {
+      scrollToSection(d);
     } else if (d.type === "pick") {
       picking = !!d.on;
       document.documentElement.style.cursor = picking ? "crosshair" : "";

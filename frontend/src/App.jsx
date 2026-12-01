@@ -15,15 +15,17 @@ import { DownloadIcon, GitHubIcon, LinkIcon, Logo, SettingsIcon } from "./compon
 
 const TIER_LABEL = {
   research: "Researcher",
-  team: "Font Knight and Copywriter",
+  team: "Font Knight, Copywriter, Keyword and SEO agents",
   architect: "Architect",
   critic: "Design critic",
   jnr: "Junior dev",
   snr: "Senior dev",
   repair: "Senior dev (build fix)",
   photos: "Photo swap",
+  blog: "Blog writer",
+  threejs: "3D developer",
 };
-const AGENT_LABEL = { fontknight: "Font Knight", copywriter: "Copywriter", critic: "Design critic" };
+const AGENT_LABEL = { fontknight: "Font Knight", copywriter: "Copywriter", critic: "Design critic", keywords: "Keyword agent", seo: "SEO agent", blog: "Blog writer", doctor: "Build doctor", split: "Parallel build" };
 const TOOL_LABEL = {
   plan_site: "Planning",
   create_site: "One-shot build",
@@ -36,6 +38,9 @@ const TOOL_LABEL = {
   undo_change: "Undoing",
   describe_site: "Reading the page",
   check_progress: "Checking progress",
+  write_blog: "Writing a blog post",
+  harness: "Coding agent",
+  optimize_seo: "Search optimisation",
   build: "Build",
 };
 const TOOL_STATUS = {
@@ -101,6 +106,7 @@ export default function App() {
   const [log, setLog] = useState([]);
   const [busy, setBusy] = useState(null);
   const [selection, setSelection] = useState(null);
+  const [scrollCommand, setScrollCommand] = useState(null);
   const [picking, setPicking] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [user, setUser] = useState(null);
@@ -229,6 +235,9 @@ export default function App() {
         case "selection":
           setSelection(ev.selection);
           break;
+        case "scroll_section":
+          setScrollCommand({ ...ev, at: Date.now() });
+          break;
         case "report":
           addLog({ kind: "report", who: "Business brief", text: "What Vox learned in the interview, sent to the planning team:", fields: ev.fields });
           break;
@@ -250,6 +259,12 @@ export default function App() {
           break;
         case "tool":
           if (ev.name === "set_mode") break; // the "mode" event says it once
+          if (ev.name === "harness" || ev.name === "split") {
+            // A coding-agent step: "Architect, step 6: wrote Hero.jsx; build passed" reads better without "done:".
+            const failed = /FAILED|refused|stopped/.test(ev.message || "");
+            addLog({ kind: failed ? "error" : "tool", who: ev.name === "split" ? "Parallel build" : "Coding agent", text: ev.message });
+            break;
+          }
           addLog({
             kind: ev.status === "failed" ? "error" : "tool",
             who: TOOL_LABEL[ev.name] || ev.name,
@@ -396,6 +411,7 @@ export default function App() {
           picking={picking}
           selection={selection}
           onSelect={handleSelect}
+          scrollCommand={scrollCommand}
         />
 
         <aside className="sidebar">
@@ -407,6 +423,12 @@ export default function App() {
             onModeChange={(mode) => {
               setMeta((m) => ({ ...m, mode }));
               api.setMode(projectId, mode).catch(() => {});
+            }}
+            threeOn={typeof meta.three === "boolean" ? meta.three : config?.site_3d !== "auto" && config?.site_3d !== "never"}
+            threeAvailable={config?.site_3d !== "never"}
+            onThreeChange={(on) => {
+              setMeta((m) => ({ ...m, three: on }));
+              api.setThree(projectId, on).catch(() => {});
             }}
             config={config}
             aiReady={aiReady}

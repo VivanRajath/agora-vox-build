@@ -30,6 +30,11 @@ sub_agents:
     tier: architect
     description: "System architecture changes and deep debugging. High LLM cost."
 
+  - name: threejs-developer
+    path: agents/threejs-developer
+    tier: threejs
+    description: "3D websites and scene edits with three.js, in the coding harness. High LLM cost."
+
 delegation:
   mode: tier_based
   source: intent-router

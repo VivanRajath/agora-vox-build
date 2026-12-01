@@ -74,10 +74,15 @@ One registry (name, JSON schema, filler line, async handler) shared by voice and
 
 The typed fallback maps text to tools without the model: a description → `plan_site`; "go ahead" with a draft → `build_site`; "publish" → `publish_site`; otherwise `edit_site`. Plan and approval cards in the activity log have buttons that call the same tools.
 
-### 3.3 Planning team (`backend/editor/research.py`, `fontknight.py`, `copywriter.py`)
+### 3.3 Planning team (`backend/editor/research.py`, `fontknight.py`, `keywords.py`, `copywriter.py`, `seo.py`)
 
 1. **Researcher**: one fast JSON call for the design brief (business, audience, tone, art direction, palette, 5-8 sections, image slots). `spoken_plan()` turns it into two sentences, with colours named in words.
-2. On build, **Font Knight** (Google Fonts pairing + Lucide icons from the live catalogues, written as `lucide-react` imports), the **Copywriter** and the **photo search** (Pexels or Wikimedia Commons, saved to `public/images/`) run in parallel.
+2. On build, **Font Knight** (Google Fonts pairing + Lucide icons from the live catalogues, written as `lucide-react` imports), the **photo search** (Pexels or Wikimedia Commons, saved to `public/images/`) and the **Keyword Agent** run in parallel; once the keywords are in, the **Copywriter** and the **SEO Agent** run side by side from them.
+   - **SEO**: title, meta description, Open Graph, canonical URL, schema.org JSON-LD for the business type, `sitemap.xml`.
+   - **AEO**: a FAQ whose answers lead with the answer; the architect puts it on the page, and FAQPage markup covers only the questions really shown.
+   - **GEO**: standalone facts and a quotable summary in `llms.txt`, and a `robots.txt` that welcomes AI search crawlers.
+   - Code renders all of it (`seo.head`, `seo.public_files`) on every build, so a model mistake can't break the React build. `seo.finalize` rewrites the canonical URL, sitemap and `llms.txt` with the real address at publish time.
+   - The **Blog Writer** (`blog.py`) runs on request and renders posts as static, crawlable pages under `/blog/` with BlogPosting + FAQPage markup.
 3. The **Architect** writes every file; the **Design Critic** patches the worst design issues. If the reviewed project doesn't build, the architect's version is used; if that doesn't build either, the senior developer gets one repair pass with the build errors.
 
 ### 3.4 Site projects (`backend/site_template.py`, `backend/builder.py`)
@@ -99,7 +104,10 @@ public/images/*          researched photos
 
 ### 3.5 code-editor (`backend/editor/engine.py`, `patches.py`, `router.py`)
 
-- **Router**: a keyword classifier (an LLM would add dead air). Misroutes are cheap because of escalation. `architect` for redesigns and themes, `snr` for sections and features, `jnr` for everything else.
+- **Router**: a keyword classifier (an LLM would add dead air). Misroutes are cheap because of escalation. `threejs` for 3D (or scene words on a 3D site), `architect` for redesigns and themes, `snr` for sections and features, `jnr` for everything else.
+- **Coding harness** (`harness.py`): snr, architect and threejs developers work in steps (read files, write or patch, build, read the errors, fix) until `DONE` on a passing build that also meets the acceptance checks (plan sections present, a three.js scene for 3D jobs), with a review pass on new sites. Each step's prompt is rebuilt from state (task, tree, one-line log, open files, build result), so it fits per-request limits; actions are plain text, not JSON tool calls. The junior developer stays one call, so small voice tweaks land in seconds.
+- **Build doctor** (`backend/doctor.py`, `editor/doctor.py`): every build that fails is first checked against a knowledge base of known errors. Safe mechanical cures (missing lucide brand icons, CSS in a .jsx file, wrong import paths, missing exports, duplicate imports, `.map` on undefined) are applied and the build reruns; other known errors get a diagnosis appended for the developer. An error a harness developer hits twice, or a junior-dev patch that doesn't build, goes to the doctor agent: one focused call on just the failing files.
+- **3D**: `three` 0.187 is in the shared runtime and the import whitelist. The threejs developer follows `prompts.THREE_RULES` (scenes in `useEffect`, WebGL fallback, pixel-ratio cap, pause off screen, reduced motion, disposal, procedural forms, text in HTML).
 - **Patch protocol**: `FILE:` + SEARCH/REPLACE blocks, `NEW FILE:` + a fenced file, `DELETE FILE:`. Only `src/index.css`, `src/App.jsx`, `src/data/site.js` and `src/components/<Name>.jsx` are writable. Matching is exact first, then whitespace-tolerant.
 - **Context**: jnr/snr see the file tree plus only the relevant files; the architect sees everything.
 - **Point and speak**: `preview_inject.js` reports the clicked element's CSS path, an HTML snippet and the nearest `data-vox-id`, which picks the component file.
@@ -142,4 +150,4 @@ History is linear, like an editor's undo stack. Undo moves `current` back, and a
 
 ## 5. Agent specs (GitAgent)
 
-The `agents/` tree keeps the GitAgent layout (`agent.yaml`, `SOUL.md`, `SKILL.md`, `DUTIES.md`). The `vox`, researcher, font-knight, copywriter, design-critic and code-editor tier `SOUL.md` files are live system prompts. The `repo-scanner` specs come from the original repo-sandbox-agent and are not used by the voice runtime.
+The `agents/` tree keeps the GitAgent layout (`agent.yaml`, `SOUL.md`, `SKILL.md`, `DUTIES.md`). The `vox`, researcher, font-knight, keyword-agent, copywriter, seo-agent, blog-writer, design-critic and code-editor tier `SOUL.md` files are live system prompts. The `repo-scanner` specs come from the original repo-sandbox-agent and are not used by the voice runtime.

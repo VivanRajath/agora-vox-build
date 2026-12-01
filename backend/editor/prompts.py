@@ -13,11 +13,16 @@ TIER_DIRS = {
     "fontknight": "agents/font-knight",
     "copywriter": "agents/copywriter",
     "critic": "agents/design-critic",
+    "threejs": "agents/code-editor/agents/threejs-developer",
+    "doctor": "agents/build-doctor",
+    "keywords": "agents/keyword-agent",
+    "seo": "agents/seo-agent",
+    "blog": "agents/blog-writer",
 }
 
 SITE_RULES = """Project rules (Vite + React 18 + Tailwind CSS v4, bundled with esbuild; a build error fails your change):
-- You write only these files: src/index.css, src/App.jsx, src/data/site.js and src/components/<Name>.jsx (PascalCase, one file per section: Header, Hero, Menu, About, Testimonials, Contact, Footer...). package.json, vite.config.js, index.html (fonts are already linked there) and src/main.jsx are fixed: never write them.
-- Allowed imports: react, lucide-react (icons), framer-motion (subtle motion only) and relative imports between your own files, written with the extension (import Hero from "./components/Hero.jsx"). Nothing else: no other packages, CDN scripts or stylesheets.
+- You write only these files: src/index.css, src/App.jsx, src/data/site.js and src/components/<Name>.jsx (PascalCase, one file per section: Header, Hero, Menu, About, Testimonials, Contact, Footer...). package.json, vite.config.js, index.html (fonts are already linked there), src/main.jsx and the kits in src/kit/ are fixed: never write them.
+- Allowed imports: react, lucide-react (icons), framer-motion (subtle motion only), three and three/addons/... (only for 3D scenes) and relative imports between your own files, written with the extension (import Hero from "./components/Hero.jsx"). Nothing else: no other packages, CDN scripts or stylesheets.
 - src/index.css starts with @import "tailwindcss"; then one @theme block with the brief's palette as --color-primary, --color-secondary, --color-accent, --color-background, --color-surface and --color-text, and the fonts as --font-display and --font-sans. Use them as utilities (bg-primary, text-accent, bg-surface, font-display). Keep custom CSS to a few base rules (body colours and font, smooth scrolling). Tailwind v4: @apply only Tailwind's own utilities and the ones your @theme defines (bg-primary, text-accent, font-display); never @apply a class you invented (bg-brand, btn-primary) or one that isn't in @theme. Prefer utility classes in the JSX over @apply.
 - src/data/site.js holds all content as plain data: export const site = { name, nav, hero, sections..., hours, address, phone, socials, credits }. Copy, prices, hours, links, image paths and alt text live here; components import { site } from "../data/site.js" and contain no hard-coded copy.
 - src/App.jsx is a default export that imports the section components and renders them in page order: Header, then a <main> with the sections, then Footer.
@@ -27,6 +32,7 @@ SITE_RULES = """Project rules (Vite + React 18 + Tailwind CSS v4, bundled with e
 - Interactivity uses React state (useState for the mobile menu, tabs, accordions). No document.querySelector, no innerHTML, no inline <script>.
 - Valid JSX: className and htmlFor, self-closing void elements (<img />, <br />, <input />), style as an object, a key on every mapped element, and a literal brace in visible text written as {"{"} or {"}"}. Apostrophes and quotes are fine inside site.js strings.
 - Responsive, accessible (alt text, contrast), modern and polished. Real-sounding copy, never lorem ipsum.
+- Motion kit (fixed file src/kit/motion.jsx, already in every project; never write it): import { Reveal, Stagger, Parallax, ParallaxImage, ScrollProgress, Magnetic, Tilt, Marquee, CountUp } from "../kit/motion.jsx". Use it for a modern feel: wrap section headings and blocks in <Reveal>, card and list grids in <Stagger>, give photos depth with <ParallaxImage src alt className="h-80 rounded-2xl" /> or <Parallax speed={0.2}>, wrap the main call-to-action in <Magnetic>, cards in <Tilt>, stats in <CountUp to={1200} suffix="+" />, and a strip of dishes, brands or keywords in <Marquee>. Every site uses at least <Reveal>/<Stagger> on most sections and one parallax element; all of it already respects reduced motion.
 - No emoji or symbol characters anywhere (use icons instead), and no em or en dashes: use a plain hyphen, a comma, or "to" for ranges (e.g. "Monday to Friday, 7 AM to 8 PM")."""
 
 DESIGN_PRINCIPLES = """Design principles (every page must meet all of them):
@@ -85,6 +91,58 @@ GENERATE_SYSTEM = """You are a senior web designer and React developer who build
 """ + DESIGN_PRINCIPLES + """
 
 """ + FULL_PROTOCOL
+
+
+THREE_RULES = """3D rules (three.js 0.187):
+- Use the 3D scene kit first (fixed file src/kit/three.jsx, already in every project; never write it). It is tested, lit and polished, with pointer parallax, a scroll-driven camera, fallbacks and cleanup built in:
+    import { Scene3D } from "../kit/three.jsx";
+    <section id="hero" data-section="hero" data-vox-id="Hero" className="relative min-h-screen overflow-hidden ...">
+      <Scene3D preset="glass" colors={["#hex", "#hex", "#hex"]} />
+      <div className="relative z-10 ...">headline, copy, buttons</div>
+    </section>
+  Props: preset; colors (3-4 hex colours from the brief's palette; omit to use the theme); density (0.5 calm .. 1.5 rich, default 1); speed (default 1); interactive and scroll (default true).
+  Presets, pick the one that fits the brand:
+    particles  a swirling galaxy of glowing points: tech, music, night, cosmic, premium
+    glass      floating iridescent glass shapes: design studios, beauty, fashion, creative agencies, SaaS
+    blob       a living gradient blob with a glowing rim: wellness, AI, startups, beauty, abstract brands
+    globe      a dotted globe with arcs and pulses: travel, logistics, finance, global or tech companies
+    waves      a field of flowing points: ocean, calm, audio, fintech, architecture
+    steam      rising steam with orbiting flecks: coffee, tea, cafes, bakeries, restaurants, spices, food
+    rings      polished metal rings around a glass core: photography, jewellery, watches, luxury, lenses
+    shapes     playful floating primitives: kids, education, toys, events, desserts, colourful brands
+- The scene fills the hero behind the words. Never cover it: no opaque full-size image or overlay on top of it (a photo goes beside the headline, or under the scene at opacity-20 or less), and the hero background is a plain colour or gradient so the scene reads.
+- Make the whole page feel 3D, not just the hero: <Tilt> cards, <ParallaxImage> photos, <Reveal>/<Stagger> sections, layered sections with depth (overlaps, soft shadows, gradients in the palette), from the motion kit. One more <Scene3D> (a calmer preset, density 0.6) may sit behind one later section, such as the call to action.
+- Write your own three.js only when no preset fits the brief. Then: its own component, everything inside useEffect (never at module level), WebGLRenderer in try/catch, pixel ratio capped at 2, ResizeObserver, scene.environment from RoomEnvironment (three/addons/environments/RoomEnvironment.js) so materials are lit, bright colours from the palette (never near-black materials), pointer parallax from a window pointermove listener (the canvas stays pointer-events: none) and scroll from a window scroll listener, a pause off screen (IntersectionObserver), one still frame for reduced motion, and full dispose on unmount.
+- Words stay in HTML over the canvas, never drawn in WebGL, so the page stays readable and searchable."""
+
+# The coding harness (harness.py): the developer works in steps like an engineer at a terminal.
+HARNESS_PROTOCOL = """You work in the coding harness, in steps. Each step you see the task, the project tree, your log of earlier steps, the files you have open and the latest build result. You have no function tools, browser or code interpreter: you act only by writing the plain-text actions below in your reply. Reply with one or more actions, and nothing else:
+
+READ: src/components/Hero.jsx
+    Opens a file; its content is shown from the next step on. Open only what you need.
+CLOSE: src/components/Hero.jsx
+    Closes a file you no longer need (frees room).
+FILE: <path of an existing file>
+<<<<<<< SEARCH
+<exact lines copied from the open file>
+=======
+<replacement lines>
+>>>>>>> REPLACE
+    Patches an open file. Each SEARCH must match exactly and be unique; keep blocks small.
+NEW FILE: <path>
+```jsx
+<the complete file>
+```
+    Creates a file, or replaces a whole existing file.
+DELETE FILE: <path>
+DONE: <one short past-tense sentence about the whole result of this job (not just your last fix), friendly enough to be spoken aloud>
+    Finishes. Accepted only when the latest build passed and the task's checks are met; you may be asked for a review pass first.
+
+How to work:
+- Every step with changes is built at once (esbuild, Tailwind, the import whitelist and a render check in Node); you get the errors in the next step. Fix them before anything else, reading the file the error names.
+- Write at most two or three files per step so each reply stays short; big sites take several steps.
+- Before patching a file, have it open, and copy SEARCH text exactly from it.
+- Keep going until the task is fully done and the build passes, then DONE. Don't stop early, and don't DONE in the same step as new changes unless you are sure they build."""
 
 
 @lru_cache(maxsize=None)
