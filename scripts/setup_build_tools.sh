@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Installs what the site builder needs (backend/builder.py):
-#   runtime/node_modules   react, react-dom, lucide-react, framer-motion (shared by every site)
+#   runtime/node_modules   react, react-dom, lucide-react, framer-motion, three (shared by every site)
 #   runtime/bin/esbuild    bundler (native binary from the esbuild npm package)
 #   runtime/bin/tailwindcss  Tailwind CSS v4 standalone CLI
 # Usage: sh scripts/setup_build_tools.sh   (needs Node 18+ and curl)

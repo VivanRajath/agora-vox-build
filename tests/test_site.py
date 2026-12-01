@@ -178,12 +178,14 @@ def fake_team(monkeypatch):
     async def no_images(project_id, needs):
         return []
 
-    from backend.editor import copywriter, fontknight, research
+    from backend.editor import copywriter, fontknight, keywords, research
     monkeypatch.setattr(research, "brief", brief)
     monkeypatch.setattr(research, "find_images", no_images)
     monkeypatch.setattr(fontknight, "pick", pick)
     monkeypatch.setattr(copywriter, "write", nothing)
+    monkeypatch.setattr(keywords, "plan", nothing)  # no keyword plan, so the seo-agent is skipped too (tests/test_seo.py)
     monkeypatch.setattr(config, "DESIGN_CRITIC", False)
+    monkeypatch.setattr(config, "HARNESS", False)  # these cover the one-call developers; tests/test_harness.py covers the loop
 
 
 def _fake_llm(monkeypatch, replies: dict, seen: list):
@@ -308,6 +310,13 @@ def test_a_page_that_crashes_while_rendering_fails_the_build(tmp_path):
     files["src/App.jsx"] = 'import { site } from "./data/site.js";\nexport default function App() {\n  return <ul>{site.missing.map((x) => <li key={x}>{x}</li>)}</ul>;\n}\n'
     files["src/data/site.js"] = "export const site = {};\n"
     files.update(site_template.fixed_files("Test", ""))
+    # The build doctor knows this one: the list is guarded and the page builds.
+    result = asyncio.run(builder.build(files, tmp_path, None, "Test", ""))
+    builder.discard(result)
+    assert result.ok and "(site.missing ?? []).map" in result.files["src/App.jsx"]
+    assert result.doctor and "guarded lists" in result.doctor[0]
+    # A crash with no safe cure still fails the build, with the error for the next developer.
+    files["src/App.jsx"] = 'export default function App() {\n  throw new Error("boom");\n}\n'
     result = asyncio.run(builder.build(files, tmp_path, None, "Test", ""))
     assert not result.ok and "crashes when it renders" in result.errors and "src/App.jsx" in result.errors
 
@@ -335,3 +344,48 @@ def test_build_drops_an_unknown_apply_class_instead_of_failing(tmp_path):
     assert result.ok, result.errors
     assert "bg-brand" not in result.files["src/index.css"] and "@apply px-4;" in result.files["src/index.css"]
     builder.discard(result)
+
+
+@needs_tools
+def test_new_site_gets_keywords_seo_head_and_search_files(monkeypatch, fake_team):
+    """keyword-agent -> copywriter + seo-agent -> architect: the build carries the SEO title, meta tags,
+    JSON-LD, robots.txt and llms.txt, and the architect is asked for the FAQ."""
+    import json as _json
+    monkeypatch.undo()  # this test wants the real keyword agent, faked at the model instead
+    from backend.editor import copywriter, fontknight, research
+
+    async def brief(description):
+        return {"business": "Sweet Crumbs", "sections": [{"id": "hero"}, {"id": "footer"}], "palette": {"primary": "#6b3e26"}, "images": []}
+
+    async def pick(brief, description):
+        return {"heading": "Fraunces", "body": "Instrument Sans", "link": site_template.DEFAULT_FONTS, "css": {"heading": "Fraunces", "body": "Instrument Sans"}, "icons": []}
+
+    async def no_images(project_id, needs):
+        return []
+
+    async def nothing(*args, **kwargs):
+        return {}
+
+    monkeypatch.setattr(research, "brief", brief)
+    monkeypatch.setattr(research, "find_images", no_images)
+    monkeypatch.setattr(fontknight, "pick", pick)
+    monkeypatch.setattr(copywriter, "write", nothing)
+    monkeypatch.setattr(config, "DESIGN_CRITIC", False)
+    monkeypatch.setattr(config, "HARNESS", False)  # these cover the one-call developers; tests/test_harness.py covers the loop
+    keywords = _json.dumps({"primary": "birthday cakes Indiranagar", "secondary": ["eggless cakes"], "questions": ["Do you deliver?"]})
+    plan = _json.dumps({"title": "Birthday Cakes in Indiranagar | Sweet Crumbs", "description": "Fresh custom cakes in Indiranagar.",
+                        "schema_type": "Bakery", "faq": [{"q": "Do you deliver?", "a": "Yes, across Bangalore."}],
+                        "facts": ["Sweet Crumbs is a bakery in Indiranagar."], "summary": "A bakery in Indiranagar.", "contact": {}})
+    seen = []
+    _fake_llm(monkeypatch, {"keywords": keywords, "seo": plan, "architect": ARCHITECT_OUTPUT}, seen)
+    pid = store.create()["id"]
+    result = asyncio.run(engine.generate(pid, "a bakery called Sweet Crumbs"))
+    assert result["ok"], result
+    assert [t for t, _ in seen] == ["keywords", "seo", "architect"]
+    assert "Do you deliver?" in [u for t, u in seen if t == "architect"][0]  # the FAQ goes on the page
+    built = (store.preview_dir(pid, 1) / "index.html").read_text(encoding="utf-8")
+    assert "<title>Birthday Cakes in Indiranagar | Sweet Crumbs</title>" in built
+    assert 'name="description" content="Fresh custom cakes in Indiranagar."' in built and '"@type": "Bakery"' in built
+    for name in ("robots.txt", "llms.txt"):
+        assert (store.preview_dir(pid, 1) / name).is_file()
+    assert store.load_meta(pid)["brief"]["keywords"]["primary"] == "birthday cakes Indiranagar"

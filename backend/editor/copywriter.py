@@ -8,7 +8,7 @@ import json
 import logging
 
 from .. import llm
-from . import prompts
+from . import keywords, prompts
 from .research import parse_json
 
 log = logging.getLogger("vox-build.copywriter")
@@ -23,14 +23,18 @@ COPY_SHAPE = """{
 }"""
 
 
-async def write(brief: dict, description: str) -> dict:
+async def write(brief: dict, description: str, kw: dict | None = None) -> dict:
+    """kw: the keyword agent's plan, worked into the copy where it reads naturally."""
     system = (
         f"{prompts.soul('copywriter')}\n\nReturn ONLY a JSON object with this shape, one entry per brief section, "
         f"items only where the section lists things (menu, services, team, reviews, plans, FAQ):\n{COPY_SHAPE}"
     )
     context = {k: brief.get(k) for k in ("business", "industry", "audience", "tone", "sections") if brief.get(k)}
     try:
-        raw = await llm.complete(system, f"Website: {description}\nBrief: {json.dumps(context)}", "copywriter", 4000, json_mode=True)
+        user = f"Website: {description}\nBrief: {json.dumps(context)}"
+        if kw:
+            user += "\n\n" + keywords.notes_for_copy(kw)
+        raw = await llm.complete(system, user, "copywriter", 4000, json_mode=True)
         data = parse_json(raw)
     except (llm.LLMError, ValueError) as e:
         log.warning("copywriter failed: %s", e)

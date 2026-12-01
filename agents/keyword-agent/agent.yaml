@@ -1,0 +1,16 @@
+spec_version: "0.1.0"
+name: keyword-agent
+version: 1.0.0
+description: >
+  Keyword research sub-agent. Runs right after the researcher: picks the
+  search terms real customers type for this business (primary, secondary,
+  long-tail, local), the questions they ask, and blog topics worth writing.
+  The copywriter, the SEO agent and the blog writer all work from its plan.
+
+model:
+  preferred: "anthropic:claude-haiku-5-5"
+  fallback: ["groq:qwen/qwen3.8-27b", "openai:gpt-4.1-mini"]
+
+tools: []
+
+skills: [keyword-research]

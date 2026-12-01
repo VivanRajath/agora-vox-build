@@ -1,0 +1,18 @@
+spec_version: "0.1.0"
+name: build-doctor
+version: 1.0.0
+description: >
+  Build repair sub-agent. Known build errors (a lucide brand icon that doesn't
+  exist, CSS in a .jsx file, a wrong import path, a missing export, a list read
+  before it exists...) are cured by code inside every build (backend/doctor.py).
+  When an error survives that, or a developer hits the same error twice, the
+  doctor is consulted: it reads only the error and the failing files and writes
+  the smallest patch that makes the build pass, without redesigning anything.
+
+model:
+  preferred: "anthropic:claude-sonnet-5-5"
+  fallback: ["groq:openai/gpt-oss-120b", "openai:gpt-4.1"]
+
+tools: [file-read, file-write, build]
+
+skills: [build-repair, apply-edit]

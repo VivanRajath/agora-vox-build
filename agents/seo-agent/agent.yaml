@@ -1,0 +1,18 @@
+spec_version: "0.1.0"
+name: seo-agent
+version: 1.0.0
+description: >
+  Search optimisation sub-agent covering SEO, AEO and GEO. Runs in parallel
+  with the copywriter, from the keyword plan: writes the page title and meta
+  description (SEO), a FAQ with short direct answers that answer engines and
+  voice assistants can quote (AEO), and the business facts and summary that
+  generative engines like ChatGPT and Perplexity cite (GEO). Code turns its
+  output into meta tags, schema.org JSON-LD, robots.txt, sitemap.xml and llms.txt.
+
+model:
+  preferred: "anthropic:claude-haiku-5-5"
+  fallback: ["groq:qwen/qwen3.8-27b", "openai:gpt-4.1-mini"]
+
+tools: []
+
+skills: [seo, aeo, geo]

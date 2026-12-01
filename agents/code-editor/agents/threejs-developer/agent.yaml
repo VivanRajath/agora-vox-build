@@ -1,0 +1,17 @@
+spec_version: "0.1.0"
+name: threejs-developer
+version: 1.0.0
+description: >
+  3D sub-agent. Builds and edits immersive websites with three.js: a
+  signature WebGL scene in the hero, scroll- and pointer-driven motion, and
+  normal HTML content on top. Works in the coding harness (read, write,
+  build, fix, repeat) like the architect, and owns every change that touches
+  a 3D scene.
+
+model:
+  preferred: "anthropic:claude-opus-5-5"
+  fallback: ["groq:openai/gpt-oss-120b", "openai:gpt-4.1"]
+
+tools: [file-read, file-write, build]
+
+skills: [threejs, webgl, apply-edit]

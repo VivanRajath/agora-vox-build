@@ -77,14 +77,16 @@ def publish(app, project_id: str, built: Path, base_url: str | None = None) -> d
     staging = SITES_DIR / f".{slug}.tmp"
     shutil.rmtree(staging, ignore_errors=True)
     shutil.copytree(built, staging)
+    url = f"{(base_url or BASE_URL).rstrip('/')}/{slug}/"
+    from .editor import seo  # the canonical URL, sitemap and llms.txt with this address
+    seo.finalize(project_id, staging, url)
     shutil.rmtree(target, ignore_errors=True)
     staging.rename(target)
     index = _index()
     index[slug] = project_id
     _save_index(index)
     mount(app or APP, slug)
-    url = f"{(base_url or BASE_URL).rstrip('/')}/{slug}/"
-    info = {"slug": slug, "url": url, "version": meta["current"]}
+    info ={"slug": slug, "url": url, "version": meta["current"]}
     store.update(project_id, local_site=info)
     events.publish(project_id, {"type": "published", "url": url, "repo": "", "version": meta["current"], "local": True})
     return info

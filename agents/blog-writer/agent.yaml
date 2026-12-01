@@ -1,0 +1,17 @@
+spec_version: "0.1.0"
+name: blog-writer
+version: 1.0.0
+description: >
+  Blog sub-agent. On request ("write a blog about eggless cakes"), writes one
+  search-optimised article for the site from the keyword plan: a keyword-led
+  title, question headings answered directly (AEO), specific facts (GEO) and a
+  call to action back to the business. Code publishes it as a static, crawlable
+  page under /blog/ with Article and FAQ schema, and adds it to the sitemap and llms.txt.
+
+model:
+  preferred: "anthropic:claude-sonnet-5-5"
+  fallback: ["groq:openai/gpt-oss-120b", "openai:gpt-4.1"]
+
+tools: []
+
+skills: [blog-writing, seo, aeo, geo]

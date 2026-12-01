@@ -10,6 +10,7 @@ A site is a Vite + React 18 + Tailwind v4 project:
 import html
 import json
 import re
+from pathlib import Path
 
 # Pinned to match runtime/package.json, which the preview builder bundles against.
 DEPENDENCIES = {
@@ -17,6 +18,7 @@ DEPENDENCIES = {
     "lucide-react": "1.52.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "three": "0.187.0",
 }
 DEV_DEPENDENCIES = {
     "@tailwindcss/vite": "4.3.3",
@@ -25,9 +27,13 @@ DEV_DEPENDENCIES = {
     "vite": "5.4.21",
 }
 
-FIXED_FILES = ("package.json", "vite.config.js", "index.html", "src/main.jsx")
+# The kits: tested 3D scenes and scroll/pointer motion that every site can import (backend/kit/*.jsx).
+KIT_DIR = Path(__file__).resolve().parent / "kit"
+KIT_FILES = {f"src/kit/{p.name}": p.read_text(encoding="utf-8") for p in sorted(KIT_DIR.glob("*.jsx"))}
+
+FIXED_FILES = ("package.json", "vite.config.js", "index.html", "src/main.jsx", *KIT_FILES)
 LLM_FILE_RE = re.compile(r"^src/(App\.jsx|index\.css|data/site\.js|components/[A-Z][A-Za-z0-9]*\.jsx)$")
-ALLOWED_PACKAGES = {"react", "react-dom", "lucide-react", "framer-motion"}
+ALLOWED_PACKAGES = {"react", "react-dom", "lucide-react", "framer-motion", "three"}  # three: also three/addons/*
 
 DEFAULT_FONTS = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Instrument+Sans:wght@400;500;600&display=swap"
 
@@ -136,7 +142,8 @@ def package_json(name: str) -> str:
     }, indent=2) + "\n"
 
 
-def head(title: str, fonts_url: str) -> str:
+def head(title: str, fonts_url: str, extra: str = "") -> str:
+    """extra: the SEO agent's meta tags and JSON-LD (editor/seo.py), rendered by code."""
     fonts_url = fonts_url or DEFAULT_FONTS
     return (
         '<meta charset="utf-8" />\n'
@@ -147,15 +154,16 @@ def head(title: str, fonts_url: str) -> str:
         f'    <link rel="stylesheet" href="{html.escape(fonts_url)}" />\n'
         # Phones: one too-wide element (a carousel, a big headline) must not make the whole page scroll sideways.
         '    <style>html, body { overflow-x: clip; } img, video { max-width: 100%; }</style>'
+        + (f"\n    {extra}" if extra else "")
     )
 
 
-def index_html(title: str, fonts_url: str) -> str:
+def index_html(title: str, fonts_url: str, extra: str = "") -> str:
     """Source index.html for `npm run dev` / `vite build`."""
     return f"""<!doctype html>
 <html lang="en">
   <head>
-    {head(title, fonts_url)}
+    {head(title, fonts_url, extra)}
   </head>
   <body>
     <div id="root"></div>
@@ -165,13 +173,13 @@ def index_html(title: str, fonts_url: str) -> str:
 """
 
 
-def built_html(title: str, fonts_url: str) -> str:
+def built_html(title: str, fonts_url: str, extra: str = "") -> str:
     """index.html of the esbuild output. Relative, classic-script assets so it works in the
     sandboxed preview (opaque origin, so no module CORS) and under any GitHub Pages path."""
     return f"""<!doctype html>
 <html lang="en">
   <head>
-    {head(title, fonts_url)}
+    {head(title, fonts_url, extra)}
     <link rel="stylesheet" href="styles.css" />
     <script defer src="bundle.js"></script>
   </head>
@@ -182,12 +190,14 @@ def built_html(title: str, fonts_url: str) -> str:
 """
 
 
-def fixed_files(title: str, fonts_url: str) -> dict[str, str]:
+def fixed_files(title: str, fonts_url: str, extra: str = "", page_title: str = "") -> dict[str, str]:
+    """title names the project; page_title (the SEO title, when there is one) goes in <title>."""
     return {
         "package.json": package_json(title),
         "vite.config.js": VITE_CONFIG,
-        "index.html": index_html(title, fonts_url),
+        "index.html": index_html(page_title or title, fonts_url, extra),
         "src/main.jsx": MAIN_JSX,
+        **KIT_FILES,
     }
 
 

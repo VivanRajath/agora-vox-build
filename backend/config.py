@@ -156,8 +156,36 @@ RATE_LIMIT_FALLBACKS = {
 
 
 # Helper agents borrow a developer tier's model. The planners run on the fast
-# model (its own rate-limit quota on Groq); the design critic needs the stronger one.
-AGENT_TIER = {"research": "jnr", "fontknight": "jnr", "copywriter": "jnr", "critic": "snr", "vox": VOX_LLM_TIER}
+# model (its own rate-limit quota on Groq); the design critic and the blog writer need the stronger one.
+AGENT_TIER = {
+    "research": "jnr", "fontknight": "jnr", "copywriter": "jnr", "keywords": "jnr", "seo": "jnr",
+    "critic": "snr", "blog": "snr", "doctor": "snr", "threejs": "architect", "vox": VOX_LLM_TIER,
+}
+
+# Coding harness (editor/harness.py): the architect, senior dev and three.js developer work in a loop
+# (open files, write, build, fix) instead of one call. Steps per job, and a wall-clock limit in seconds.
+HARNESS_STEPS = {"architect": int(os.getenv("HARNESS_STEPS_ARCHITECT", "30")), "snr": int(os.getenv("HARNESS_STEPS_SNR", "14")),
+                 "threejs": int(os.getenv("HARNESS_STEPS_THREEJS", "32"))}
+HARNESS_SECONDS = float(os.getenv("HARNESS_SECONDS", "480"))
+# The model a harness job switches to when its model keeps faking tool calls (gpt-oss on Groq).
+# Empty: the jnr model on Groq (qwen), no switch on other providers.
+HARNESS_STEADY_MODEL = os.getenv("HARNESS_STEADY_MODEL", "")
+# 3D for new sites: "always" (default: every new site gets a three.js scene, unless the request asks for a
+# flat / no-3D site or the project's 3D switch is off), "auto" (only when the request asks for 3D), "never".
+SITE_3D = os.getenv("SITE_3D", "always").strip().lower()
+# Key pool (backend/keypool.py): every Groq key x model is a lane with its own per-minute budget, and each
+# request goes to the lane with the most room. Keys: GROQ_API_KEY (comma separated) and GROQ_API_KEY_1, _2...
+# Give each key from a different organisation: keys of one organisation share its quota.
+KEY_POOL = os.getenv("KEY_POOL", "1") != "0"
+# Tokens per minute per lane until Groq's headers say otherwise (measured: 8,000 on the free tier).
+POOL_TPM = int(os.getenv("POOL_TPM", "8000") or 8000)
+# Models the key pool doesn't use for building (they need several tries per section); still used for short replies.
+WEAK_MODELS = {m.strip() for m in os.getenv("POOL_WEAK_MODELS", "openai/gpt-oss-20b").split(",") if m.strip()}
+# Split builder (backend/editor/split.py): a planner writes the theme, content and a spec per section, the
+# sections are built in parallel across the pool's lanes, and code assembles the page. 0: coding harness only.
+SPLIT_BUILD = os.getenv("SPLIT_BUILD", "1") != "0"
+# Set HARNESS=0 to go back to single-call developers.
+HARNESS = os.getenv("HARNESS", "1") != "0"
 
 # Set DESIGN_CRITIC=0 to skip the review pass on new sites (saves one model call).
 DESIGN_CRITIC = os.getenv("DESIGN_CRITIC", "1") != "0"
